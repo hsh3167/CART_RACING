@@ -114,7 +114,7 @@ kbd{font:600 11px var(--mono);background:#273241;border:1px solid #465361;color:
 #speedWrap{position:absolute;bottom:26px;left:18px;padding:7px 11px;min-width:124px}
 #speed{font:900 44px/1 var(--mono);letter-spacing:-.06em}
 #speedWrap small{font:700 11px var(--mono);margin-left:5px;color:#cbd6e3}
-#simTelemetry{width:150px;margin:1px 0 4px}
+#simTelemetry{width:178px;margin:1px 0 4px}
 .rpm-shell{height:5px;border-radius:3px;overflow:hidden;background:#4b5766}
 #rpmFill{height:100%;width:0;background:#d9fe4c}
 #rpmFill.redline{background:#ff664d}
@@ -202,7 +202,7 @@ kbd{font:600 11px var(--mono);background:#273241;border:1px solid #465361;color:
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}#speedLines{display:none}}
 
-#absStatus{font:800 9px var(--mono);letter-spacing:.04em;border:1px solid #65728755;color:#b1bece;border-radius:3px;padding:2px 3px}
-#absStatus.active{color:#251c07;background:#ffc85f;border-color:#ffc85f}
-#absStatus.off{opacity:.5;text-decoration:line-through}
+#absStatus,#tcsStatus{font:800 9px var(--mono);letter-spacing:.04em;border:1px solid #65728755;color:#b1bece;border-radius:3px;padding:2px 3px}
+#absStatus.active,#tcsStatus.active{color:#251c07;background:#ffc85f;border-color:#ffc85f}
+#absStatus.off,#tcsStatus.off{opacity:.5;text-decoration:line-through}
 #cornerStatus{font:800 9px var(--mono);white-space:nowrap;color:#092324;background:#6fe3df;border-radius:3px;padding:2px 3px}

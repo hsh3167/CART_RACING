@@ -43,6 +43,7 @@ function loadPrefs() {
       ghost: typeof raw.ghost === 'boolean' ? raw.ghost : savedGhost,
       cornerAssist: typeof raw.cornerAssist === 'boolean' ? raw.cornerAssist : true,
       abs: typeof raw.abs === 'boolean' ? raw.abs : true,
+      tcs: typeof raw.tcs === 'boolean' ? raw.tcs : true,
       steerAssist: typeof raw.steerAssist === 'boolean' ? raw.steerAssist : true,
       camMode: Number.isInteger(raw.camMode) && raw.camMode >= 0 && raw.camMode <= 3 ? raw.camMode : 0,
       autoAccel: typeof raw.autoAccel === 'boolean' ? raw.autoAccel : false,

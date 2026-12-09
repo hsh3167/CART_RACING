@@ -196,10 +196,17 @@ function resetCupState() {
   };
 }
 
+function simVehiclePool(pv) {
+  if (!simulationMode()) return shuffled(VEHICLES);
+  const myVmax = RACE_CARS[pv.id].vmax;
+  const matched = VEHICLES.filter(v => Math.abs(RACE_CARS[v.id].vmax - myVmax) <= 10);
+  return shuffled(matched.length >= 2 ? matched : VEHICLES);
+}
+
 function initCup() {
   const pc = CHARS[settings.char], pv = VEHICLES[settings.veh];
   const others = shuffled(CHARS.filter((_, i) => i !== settings.char)).slice(0, 7);
-  const vehPool = shuffled(VEHICLES);
+  const vehPool = simVehiclePool(pv);
   const roster = [
     { ch: pc, veh: pv, isPlayer: true },
     ...others.map((ch, idx) => ({ ch, veh: vehPool[idx % vehPool.length], isPlayer: false })),
@@ -283,8 +290,8 @@ function buildRace() {
   } else {
     const pc = CHARS[settings.char], pv = VEHICLES[settings.veh];
     const others = shuffled(CHARS.filter((_, i) => i !== settings.char)).slice(0, 7);
-    const vehPool = shuffled(VEHICLES);
-    const gridOffset = arcadeMode() ? 3 : 5;
+    const vehPool = simVehiclePool(pv);
+    const gridOffset = arcadeMode() ? 3 : [3, 4, 5][settings.cc];
     const raw = [...others.slice(0, gridOffset), pc, ...others.slice(gridOffset)];
     let vi = 0;
     order = raw.map(ch => ({ ch, veh: ch === pc ? pv : vehPool[vi++ % vehPool.length], isPlayer: ch === pc }));
@@ -546,6 +553,13 @@ function updateHUD(dt) {
     abs.classList.toggle('off', !settings.abs);
     abs.textContent = settings.abs ? 'ABS' : 'ABS OFF';
     abs.title = settings.abs ? (player.absAssist ? '제동력을 조절하고 있습니다' : '제동 보조 사용 가능') : 'ABS 꺼짐';
+    const tcs = $('tcsStatus');
+    if (tcs) {
+      tcs.classList.toggle('active', player.tcsAssist);
+      tcs.classList.toggle('off', !settings.tcs);
+      tcs.textContent = settings.tcs ? 'TCS' : 'TCS OFF';
+      tcs.title = settings.tcs ? (player.tcsAssist ? '구동력 제어 중 (미끄럼 방지)' : '트랙션 컨트롤 사용 가능') : 'TCS 꺼짐';
+    }
     $('cornerStatus').hidden = !player.cornerAssist;
   }
 
@@ -1113,6 +1127,7 @@ function updateAssistButtons() {
   const sim = simulationMode();
   const cBtn = $('optCornerAssist');
   const aBtn = $('optAbs');
+  const tBtn = $('optTcs');
   const sBtn = $('optSteerAssist');
   if (cBtn) {
     cBtn.classList.toggle('hidden', !sim);
@@ -1124,6 +1139,11 @@ function updateAssistButtons() {
     aBtn.textContent = 'ABS ' + (settings.abs ? 'ON' : 'OFF');
     aBtn.setAttribute('aria-pressed', String(settings.abs));
   }
+  if (tBtn) {
+    tBtn.classList.toggle('hidden', !sim);
+    tBtn.textContent = 'TCS ' + (settings.tcs ? 'ON' : 'OFF');
+    tBtn.setAttribute('aria-pressed', String(settings.tcs));
+  }
   if (sBtn) {
     sBtn.classList.toggle('hidden', sim);
     sBtn.textContent = '조향 보조 ' + (settings.steerAssist ? 'ON' : 'OFF');
@@ -1131,6 +1151,7 @@ function updateAssistButtons() {
   }
   const pcBtn = $('pauseCornerAssist');
   const paBtn = $('pauseAbs');
+  const ptBtn = $('pauseTcs');
   const psBtn = $('pauseSteerAssist');
   const pCam = $('pauseCam');
   if (pcBtn) {
@@ -1142,6 +1163,11 @@ function updateAssistButtons() {
     paBtn.classList.toggle('hidden', !sim);
     paBtn.textContent = 'ABS 제동 보조: ' + (settings.abs ? 'ON' : 'OFF');
     paBtn.setAttribute('aria-pressed', String(settings.abs));
+  }
+  if (ptBtn) {
+    ptBtn.classList.toggle('hidden', !sim);
+    ptBtn.textContent = 'TCS 트랙션 보조: ' + (settings.tcs ? 'ON' : 'OFF');
+    ptBtn.setAttribute('aria-pressed', String(settings.tcs));
   }
   if (psBtn) {
     psBtn.classList.toggle('hidden', sim);
@@ -1164,7 +1190,7 @@ function updateModeUI() {
   }
   $('setupTrack').classList.toggle('cup-locked', cup);
   $('modeDescription').textContent = sim
-    ? '타이어 마찰원 · 하중 이동 · 선택형 코너/ABS 보조 · 아이템 없는 순수 레이싱'
+    ? '동급 차량 매칭 · 선택형 코너 보조 / ABS / TCS · 아이템 없는 순수 레이싱'
     : '쉬운 조향 · 3단계 드리프트 부스트 · 아이템 배틀';
   $('ccTitle').textContent = sim ? 'AI 난이도' : '엔진 클래스';
   $('ccSetup').classList.toggle('hidden', trial && sim);
@@ -1180,7 +1206,7 @@ function updateModeUI() {
     : '최고속 ' + Math.round(CC[settings.cc].max * vehicle.spd * 4.2) + ' km/h  ·  ' + CHARS[settings.char].name;
 
   $('controlsHelp').innerHTML = '<kbd>↑</kbd> 가속 · <kbd>↓</kbd> 제동/후진 · <kbd>←</kbd> <kbd>→</kbd> 조향 · <kbd>V</kbd> 시점 · <kbd>R</kbd> 복귀 · <kbd>Esc</kbd> 일시정지'
-    + (sim ? '<br>게임패드 <kbd>RT</kbd> 가속 · <kbd>LT</kbd> 제동 · 자동 변속 · 위 버튼으로 코너/ABS 보조 ON/OFF 가능'
+    + (sim ? '<br>게임패드 <kbd>RT</kbd> 가속 · <kbd>LT</kbd> 제동 · 자동 변속 · 위 버튼으로 코너 보조·ABS·TCS ON/OFF 가능'
       : '<br><kbd>Space</kbd> 점프/드리프트 · <kbd>E</kbd> 아이템 · <kbd>↓</kbd> + <kbd>E</kbd> 후방 발사')
     + '<br><kbd>C</kbd> 뒤돌아보기 · <kbd>B</kbd> 음악 · <kbd>M</kbd> 효과음';
 
@@ -1420,6 +1446,11 @@ function init() {
     savePrefs();
     updateAssistButtons();
   });
+  $('pauseTcs')?.addEventListener('click', () => {
+    settings.tcs = !settings.tcs;
+    savePrefs();
+    updateAssistButtons();
+  });
   $('pauseSteerAssist')?.addEventListener('click', () => {
     settings.steerAssist = !settings.steerAssist;
     savePrefs();
@@ -1441,6 +1472,11 @@ function init() {
   });
   $('optAbs')?.addEventListener('click', () => {
     settings.abs = !settings.abs;
+    savePrefs();
+    updateAssistButtons();
+  });
+  $('optTcs')?.addEventListener('click', () => {
+    settings.tcs = !settings.tcs;
     savePrefs();
     updateAssistButtons();
   });

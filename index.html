@@ -31,6 +31,7 @@
             <button id="optSteerAssist" class="opt" aria-pressed="true"></button>
             <button id="optCornerAssist" class="opt hidden" aria-pressed="true"></button>
             <button id="optAbs" class="opt hidden" aria-pressed="true"></button>
+            <button id="optTcs" class="opt hidden" aria-pressed="true"></button>
           </div>
         </div>
         <div class="setup">
@@ -87,7 +88,7 @@
         <span>GRIP</span>
         <div class="tyre-shell"><div id="tyreFill"></div></div>
       </div>
-      <div class="telemetry-line"><span id="gear"></span><span id="rpm"></span><span id="absStatus">ABS</span><span id="cornerStatus" hidden title="코너 진입 속도 보조">코너 보조</span></div>
+      <div class="telemetry-line"><span id="gear"></span><span id="rpm"></span><span id="absStatus">ABS</span><span id="tcsStatus">TCS</span><span id="cornerStatus" hidden title="코너 진입 속도 보조">코너 보조</span></div>
     </div>
     <span id="speed">0</span><small>km/h</small>
   </div>
@@ -130,6 +131,7 @@
     <button id="pauseSteerAssist" class="opt" aria-pressed="true">주행 조향 보조: ON</button>
     <button id="pauseCornerAssist" class="opt hidden" aria-pressed="true">코너 자동 감속: ON</button>
     <button id="pauseAbs" class="opt hidden" aria-pressed="true">ABS 제동 보조: ON</button>
+    <button id="pauseTcs" class="opt hidden" aria-pressed="true">TCS 트랙션 보조: ON</button>
   </div>
   <div class="row2"><button id="restartBtn" class="btn alt">다시 시작</button><button id="quitBtn" class="btn alt">메뉴로</button></div>
 </div></div>

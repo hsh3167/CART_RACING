@@ -96,13 +96,14 @@ export function initializeSimKart(k) {
   k.reverseDelay = 0;
   k.absAssist = false;
   k.cornerAssist = false;
+  k.tcsAssist = false;
   k.gear = 1;
   k.rpm = 1100;
   k.resetHold = 0;
 }
 
 export function simSteeringLimit(speed) {
-  return lerp(0.53, 0.095, smooth(5, 67, Math.abs(speed)));
+  return lerp(0.55, 0.125, smooth(6, 70, Math.abs(speed)));
 }
 
 export function currentMax(k) {
@@ -206,6 +207,7 @@ export function returnToCourse(k) {
     k.brakePressure = k.reverseDelay = 0;
     k.absAssist = false;
     k.cornerAssist = false;
+    k.tcsAssist = false;
   }
   k.stuck = 0;
   k.aiLane = k.aiLaneTarget = slot;
@@ -374,11 +376,11 @@ function assistedBrake(k, demand, frontLimit, rearLimit, frontSlip, rearSlip, st
 function cornerSpeedLimit(k) {
   const { curvature, sp, N } = store.track;
   if (!curvature) return Infinity;
-  const decel = 5.4;
+  const decel = 4.6;
   const sight = Math.min(N * sp * 0.45, k.speed ** 2 / (2 * decel) + 22);
   const stride = Math.max(1, Math.round(Math.max(5, sight / 48) / sp));
   const reach = Math.ceil(sight / sp);
-  const lateralBudget = 6.8 * k.spec.mu / RACE_CARS.gt.mu;
+  const lateralBudget = 6.2 * k.spec.mu / RACE_CARS.gt.mu;
   let limitSquared = Infinity;
   for (let offset = 0; offset <= reach; offset += stride) {
     const bend = Math.abs(curvature[(k.idx + offset) % N]);
@@ -405,7 +407,7 @@ export function updateSimulation(k, input, dt) {
     ? cornerSpeedLimit(k) : Infinity;
   const excess = u - cornerSpeed;
   const throttle = accelerator * (1 - smooth(-1.8, 0.8, excess));
-  const autoBrake = settings.cornerAssist ? 0.37 * smooth(0.25, 3.2, excess) : 0;
+  const autoBrake = settings.cornerAssist ? 0.78 * smooth(0.2, 4.5, excess) : 0;
   const brakeTarget = Math.max(brake, autoBrake);
   k.brakePedal = brake;
   k.cornerAssist = settings.cornerAssist && (accelerator - throttle > 0.06);
@@ -415,14 +417,16 @@ export function updateSimulation(k, input, dt) {
   k.reverseDelay = brake > 0.1 && speed < 0.36 ? k.reverseDelay + dt : 0;
   shiftTransmission(k, speed, throttle, dt);
 
-  const grip = p.mu * lerp(1, 0.52 + k.v.off * 0.18, shoulder);
+  let grip = p.mu * lerp(1, 0.65 + k.v.off * 0.18, shoulder);
+  if (k.isPlayer) grip *= 1.08;
   const aero = 0.6125 * p.aero * speed ** 2;
   const steeringLimit = simSteeringLimit(u);
   const gripAngle = Math.atan(l * grip * (G + aero / m) / Math.max(1, speed ** 2));
   const playerLimit = k.isPlayer
     ? Math.min(steeringLimit, gripAngle + lerp(0.142, 0.091, smooth(15, 55, speed)))
     : steeringLimit;
-  k.steerAngle = lerp(k.steerAngle, input.steer * playerLimit, 1 - Math.exp(-12 * dt));
+  const steerRate = k.isPlayer ? lerp(11.5, 7.5, smooth(14, 62, speed)) : 12;
+  k.steerAngle = lerp(k.steerAngle, input.steer * playerLimit, 1 - Math.exp(-steerRate * dt));
   k.steerVis = k.steerAngle / 0.53;
   const loadShift = clamp(m * k.longAccel * p.cg / l, -m * G * 0.24, m * G * 0.24);
   const frontLimit = (m * G * p.front - loadShift + aero * 0.43) * grip;
@@ -430,14 +434,21 @@ export function updateSimulation(k, input, dt) {
   const reverse = input.reverse !== false && brake > 0 && (u < -0.15 || k.reverseDelay > (k.isPlayer ? 0.38 : 0.25));
   const power = p.kw * 1000 * lerp(0.6, 1, smooth(1400, 5200, k.rpm));
   const top = currentMax(k);
-  const driveThrottle = k.isPlayer ? throttle * (1 - smooth(0.025, 0.16, k.brakePressure)) : throttle;
-  const engine = Math.min(m * (6.8 + p.kw / m * 3.4), power / Math.max(9, speed))
-    * driveThrottle * (1 - smooth(top * 0.93, top * 1.04, u));
-  const reverseDrive = reverse && u > -7 ? -m * 2.5 * brake : 0;
-  const brakeForce = reverse ? 0 : Math.min(m * 14.1 * k.brakePressure, m * speed / dt);
   const forward = Math.max(2.4, u);
   const frontSlip = k.steerAngle - Math.atan2(v + a * r, forward);
   const rearSlip = -Math.atan2(v - b * r, forward);
+  const driveThrottle = k.isPlayer ? throttle * (1 - smooth(0.025, 0.16, k.brakePressure)) : throttle;
+  let engine = Math.min(m * (6.8 + p.kw / m * 3.4), power / Math.max(9, speed))
+    * driveThrottle * (1 - smooth(top * 0.93, top * 1.04, u));
+  if (settings.tcs && k.isPlayer && driveThrottle > 0.05) {
+    const tcsCut = smooth(0.075, 0.22, Math.max(Math.abs(rearSlip), Math.abs(k.slip)));
+    engine *= 1 - 0.62 * tcsCut;
+    k.tcsAssist = tcsCut > 0.08 && speed > 6;
+  } else {
+    k.tcsAssist = false;
+  }
+  const reverseDrive = reverse && u > -7 ? -m * 2.5 * brake : 0;
+  const brakeForce = reverse ? 0 : Math.min(m * 14.1 * k.brakePressure, m * speed / dt);
   const [frontBrake, rearBrake, limiting] = assistedBrake(k, brakeForce, frontLimit, rearLimit, frontSlip, rearSlip, input.steer);
   k.absAssist = settings.abs && brake > 0.04 && speed > 2 && limiting;
   const drive = engine + reverseDrive;
@@ -448,7 +459,7 @@ export function updateSimulation(k, input, dt) {
   const sin = Math.sin(k.steerAngle), cos = Math.cos(k.steerAngle);
   const fyFront = frontY * cos + frontX * sin;
   const fxFront = frontX * cos - frontY * sin;
-  const drag = (0.6125 * p.drag * speed ** 2 + m * (0.145 + shoulder * (0.6 + 0.035 * speed)))
+  const drag = (0.6125 * p.drag * speed ** 2 + m * (0.145 + shoulder * (0.42 + 0.025 * speed)))
     * clamp(u / 0.5, -1, 1);
   const inertia = m * (l * 0.48) ** 2;
   k.longAccel = (fxFront + rearX - drag) / m - G * slope;
@@ -460,6 +471,11 @@ export function updateSimulation(k, input, dt) {
   const fastYaw = r + (a * fyFront - b * rearY) / inertia * dt;
   k.yawRate = lerp(clamp(fastYaw, -2.8, 2.8), roadYaw, slow);
   k.sideSpeed = lerp(v + (k.latAccel - u * r) * dt, b * roadYaw, slow);
+  if (settings.tcs && k.isPlayer && speed > 10 && Math.abs(k.slip) > 0.13) {
+    const stab = smooth(0.13, 0.35, Math.abs(k.slip));
+    k.yawRate = lerp(k.yawRate, roadYaw, stab * 0.35);
+    k.sideSpeed *= 1 - stab * Math.min(0.25, 3.5 * dt);
+  }
   k.speed = u + (k.longAccel + v * r * (1 - slow)) * dt;
   if (!reverse && (brake > 0 || k.brakePressure > 0.04) && Math.sign(k.speed) !== Math.sign(u)) k.speed = 0;
   if (brake > 0 && !reverse && Math.abs(u) < 0.3 && !throttle) k.speed = 0;

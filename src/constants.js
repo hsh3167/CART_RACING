@@ -70,9 +70,9 @@ export const CC = [
 ];
 
 export const SIM_AI_CLASSES = [
-  { name: '클럽', grip: 5.8, brake: 5.4, pace: 0.87, pass: 0.8 },
-  { name: '프로', grip: 7.0, brake: 6.6, pace: 0.95, pass: 1.0 },
-  { name: '엘리트', grip: 8.1, brake: 7.6, pace: 1.0, pass: 1.15 },
+  { name: '클럽', grip: 4.9, brake: 4.8, pace: 0.78, pass: 0.72 },
+  { name: '프로', grip: 6.3, brake: 6.1, pace: 0.89, pass: 0.95 },
+  { name: '엘리트', grip: 7.6, brake: 7.3, pace: 0.98, pass: 1.15 },
 ];
 
 // SI units. Aerodynamic areas combine the coefficient with reference area.

@@ -6,8 +6,7 @@ export function planAI(k) {
   const { N, sp, halfW, curvature } = store.track;
   const profile = k.driver;
   const level = (k.spec ? SIM_AI_CLASSES : AI_CLASSES)[settings.cc];
-  // Remove arbitrary 51 + cc*4 speed cap in simulation so Pro/Elite AI scale naturally with vehicle vmax.
-  const top = k.spec ? currentMax(k) * [0.88, 0.95, 1.0][settings.cc] : currentMax(k);
+  const top = currentMax(k);
   const speed = Math.max(0, k.speed);
   let targetSpeed = top, curve = 0;
   const sight = clamp(speed * speed / (2 * level.brake) + 24, 30, k.spec ? 420 : 125);
