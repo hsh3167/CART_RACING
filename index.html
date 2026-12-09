@@ -80,15 +80,20 @@
   <div id="itemBox"><div id="itemIcon"></div></div>
   <div id="modeTag"></div>
   <div id="shellWarn" class="hidden" role="alert">⚠ 등껍질 접근!</div>
+  <div id="draftTag" class="hidden">💨 슬립스트림</div>
   <canvas id="minimap" width="190" height="190" aria-label="코스 미니맵"></canvas>
   <div id="speedWrap">
+    <div id="arcadeGauge" class="hidden">
+      <div class="arcade-gauge-head"><span id="arcadeGaugeLabel">READY</span></div>
+      <div class="rpm-shell" role="presentation"><div id="arcadeGaugeFill"></div></div>
+    </div>
     <div id="simTelemetry" class="hidden">
       <div class="rpm-shell" role="presentation"><div id="rpmFill"></div></div>
       <div class="tyre-row" title="타이어 접지 사용률">
         <span>GRIP</span>
         <div class="tyre-shell"><div id="tyreFill"></div></div>
       </div>
-      <div class="telemetry-line"><span id="gear"></span><span id="rpm"></span><span id="absStatus">ABS</span><span id="tcsStatus">TCS</span><span id="cornerStatus" hidden title="코너 진입 속도 보조">코너 보조</span></div>
+      <div class="telemetry-line"><span id="gear"></span><span id="rpm"></span><span id="absStatus">ABS</span><span id="tcsStatus">TCS</span><span id="brakeWarn" hidden>BRAKE</span><span id="cornerStatus" hidden title="코너 진입 속도 보조">코너 보조</span></div>
     </div>
     <span id="speed">0</span><small>km/h</small>
   </div>

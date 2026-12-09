@@ -36,6 +36,7 @@ export function updateTouchVisibility() {
   if (!root) return;
   const visible = shouldShowTouch();
   root.classList.toggle('hidden', !visible);
+  document.body.classList.toggle('touch-active', visible);
   const driftBtn = $('tDrift');
   const itemBtn = $('tItem');
   const arcade = arcadeMode();

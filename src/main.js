@@ -163,14 +163,15 @@ function toast(txt) { banner(txt, 900); }
 setAudioCallbacks(banner, updateOptBtns);
 store.onBannerCallback = banner;
 
-store.onLapCallback = k => {
+store.onLapCallback = (k, lapTime, isNewBest) => {
+  const bestSuffix = k.lap >= 3 && isNewBest && settings.mode !== TRIAL ? ` · ⚡ 최고 랩 ${fmt(lapTime)}` : '';
   if (k.lap === LAPS) {
-    banner('🔔 마지막 랩!', 1800);
+    banner('🔔 마지막 랩!' + bestSuffix, 2000);
     Sound.beep(880, 0.15);
     scheduleRaceTimer(() => Sound.beep(1100, 0.25), 160);
     Music.setRate(1.07);
   } else if (k.lap > 1) {
-    banner('LAP ' + k.lap + '/' + LAPS, 1200);
+    banner('LAP ' + k.lap + '/' + LAPS + bestSuffix, 1400);
     Sound.beep(760, 0.15);
   }
 };
@@ -270,8 +271,10 @@ function buildRace() {
   const trial = settings.mode === TRIAL;
   $('posWrap').classList.toggle('hidden', trial);
   $('itemBox').classList.toggle('hidden', trial || simulationMode());
+  $('arcadeGauge')?.classList.toggle('hidden', simulationMode());
   $('simTelemetry').classList.toggle('hidden', arcadeMode());
   $('shellWarn')?.classList.add('hidden');
+  $('draftTag')?.classList.add('hidden');
   $('modeTag').textContent = (simulationMode() ? '고급 · 레이싱' : '초급 · 아케이드')
     + (settings.mode === CUP ? ` · 컵 ${store.cup.round + 1}/${store.cup.totalRounds}` : '');
   $('center').classList.remove('show');
@@ -560,8 +563,40 @@ function updateHUD(dt) {
       tcs.textContent = settings.tcs ? 'TCS' : 'TCS OFF';
       tcs.title = settings.tcs ? (player.tcsAssist ? '구동력 제어 중 (미끄럼 방지)' : '트랙션 컨트롤 사용 가능') : 'TCS 꺼짐';
     }
+    const bw = $('brakeWarn');
+    if (bw) bw.hidden = !player.brakeHint;
     $('cornerStatus').hidden = !player.cornerAssist;
+  } else {
+    const fill = $('arcadeGaugeFill');
+    const lbl = $('arcadeGaugeLabel');
+    if (fill && lbl) {
+      let pct = 0, txt = 'BOOST READY', col = '#657b91';
+      if (player.star > 0) {
+        pct = clamp(player.star / 7.5 * 100, 0, 100);
+        txt = '⭐ STAR POWER';
+        col = '#ffe24c';
+      } else if (player.boost > 0) {
+        pct = clamp(player.boost / 1.8 * 100, 0, 100);
+        txt = '🔥 BOOST';
+        col = '#ff9100';
+      } else if (player.drift) {
+        const lvl = driftLevel(player.driftCharge);
+        pct = clamp(player.driftCharge / 2.65 * 100, 0, 100);
+        txt = lvl ? 'DRIFT Lv' + lvl : 'DRIFTING';
+        col = ['#9ec7ff', '#40c4ff', '#ff9100', '#e040fb'][lvl];
+      } else if ((player.draft || 0) > 0.15) {
+        pct = clamp(player.draft * 100, 0, 100);
+        txt = '💨 SLIPSTREAM';
+        col = '#7fe3ff';
+      }
+      fill.style.width = pct.toFixed(0) + '%';
+      fill.style.background = col;
+      setT('arcadeGaugeLabel', txt);
+    }
   }
+
+  const dtTag = $('draftTag');
+  if (dtTag) dtTag.classList.toggle('hidden', !(store.state === 'race' && (player.draft || 0) > 0.35));
 
   if (player.roulette > 0) {
     rouletteFlip -= dt;
@@ -748,6 +783,7 @@ function step(dt, _t, pInp = readInput()) {
     const n = Math.ceil(-store.countT - 1);
     if (store.countT < -1 && n !== lastCount && n >= 1 && n <= 3) {
       lastCount = n; showCount(String(n)); Sound.beep(440, 0.2, 'square', 0.09);
+      if (arcadeMode() && n === 3) banner('"2" 타이밍에 가속(↑)으로 로켓 스타트!', 1300);
       const L = store.scene.userData.startLights;
       if (L) L.forEach((l, i) => l.material.color.setHex(i < Math.round((4 - n) * 5 / 3) ? 0xff1744 : 0x330000));
     }
@@ -768,12 +804,12 @@ function step(dt, _t, pInp = readInput()) {
       }
       if (arcadeMode() && pInp.accel && player.firstPress !== null) {
         if (player.firstPress > -2.3 && player.firstPress < -1.2) {
-          player.boost = 1.3; player.speed = 30; banner('🚀 로켓 스타트!', 1200);
+          player.boost = 1.05; player.speed = Math.max(player.speed, 6); banner('🚀 로켓 스타트!', 1200);
         } else if (player.firstPress <= -3.0) {
           player.stall = 1.2; banner('💨 엔진 과열...', 1000);
         }
       }
-      if (arcadeMode()) for (const k of store.karts) if (!k.isPlayer && Math.random() < 0.4) k.boost = 1.0;
+      if (arcadeMode()) for (const k of store.karts) if (!k.isPlayer && Math.random() < 0.25) k.boost = 0.55;
       store.countT = 0;
     }
     return;
@@ -905,7 +941,8 @@ function renderScene(dt, t) {
     camera.position.y += Math.cos(t * 127) * cameraShake * 0.30;
   }
   camera.lookAt(lookX, lookY, lookZ);
-  if (!store.reducedMotion && back > 0 && mode < 2) camera.rotateZ(clamp(-k.slip * 0.12, -0.048, 0.048));
+  const camSlip = Math.abs(k.slip) < 0.035 ? 0 : k.slip - Math.sign(k.slip) * 0.035;
+  if (!store.reducedMotion && back > 0 && mode < 2) camera.rotateZ(clamp(-camSlip * 0.09, -0.034, 0.034));
 
   const fov = baseFov + (store.reducedMotion ? 0 : (boosting ? 10 : 0) + pace * 7);
   const nextFov = lerp(camera.fov, fov, 1 - Math.exp(-5 * dt));

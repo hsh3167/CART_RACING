@@ -79,6 +79,8 @@ export class Kart {
     this.wheelRot = 0;
     this.resetHold = 0;
     this.brakePedal = 0;
+    this.draft = 0;
+    this.brakeHint = false;
     this._lastLvl = 0;
     if (simulationMode()) initializeSimKart(this);
   }
@@ -97,6 +99,7 @@ export function initializeSimKart(k) {
   k.absAssist = false;
   k.cornerAssist = false;
   k.tcsAssist = false;
+  k.brakeHint = false;
   k.gear = 1;
   k.rpm = 1100;
   k.resetHold = 0;
@@ -169,10 +172,14 @@ function onLap(k) {
   const lapTime = store.raceTime - k.lapStart;
   if (k.lap > LAPS) { k.finished = true; k.finishTime = store.raceTime; }
   const trial = k.isPlayer && settings.mode === TRIAL;
+  let isNewBest = false;
   if (k.lap >= 2) {
     k.lapTimes.push(lapTime);
     if (trial) finishTrialLap(k, lapTime);
-    else if (k.bestLap === null || lapTime < k.bestLap) k.bestLap = lapTime;
+    else if (k.bestLap === null || lapTime < k.bestLap) {
+      isNewBest = k.bestLap !== null;
+      k.bestLap = lapTime;
+    }
   }
   k.lapStart = store.raceTime;
   if (!k.isPlayer) return;
@@ -181,7 +188,7 @@ function onLap(k) {
     return;
   }
   if (trial) beginTrialLap(k);
-  store.onLapCallback?.(k);
+  store.onLapCallback?.(k, lapTime, isNewBest);
 }
 
 export function returnToCourse(k) {
@@ -200,6 +207,8 @@ export function returnToCourse(k) {
   k.gy = track.Y[k.idx];
   k.y = 0; k.vy = 0;
   k.speed = k.sideSpeed = k.slip = 0;
+  k.draft = 0;
+  k.brakeHint = false;
   k.spin = k.spinAng = k.stall = 0;
   cancelDrift(k);
   if (k.spec) {
@@ -238,17 +247,42 @@ export function releaseDrift(k) {
   cancelDrift(k);
 }
 
+export function updateSlipstream(k, dt) {
+  if (k.finished || k.speed < 26 || store.karts.length < 2) {
+    k.draft = Math.max(0, k.draft - 2.5 * dt);
+    return;
+  }
+  const { N, sp } = store.track;
+  let drafting = false;
+  for (const other of store.karts) {
+    if (other === k || other.finished) continue;
+    const ahead = ((other.idx - k.idx + N) % N) * sp;
+    if (ahead >= 4 && ahead <= 28 && Math.abs(other.lat - k.lat) < 2.6 && other.speed > 18) {
+      drafting = true;
+      break;
+    }
+  }
+  k.draft = clamp(k.draft + (drafting ? 1.6 : -2.5) * dt, 0, 1);
+}
+
 export function stepHandling(k, inp, dt, onRoad, grounded) {
   const track = store.track;
   const speed = Math.abs(k.speed);
-  const turnControl = 1 - 0.41 * smooth(17, 82, speed);
-  const response = k.drift ? 12 : 16;
+  const turnControl = 1 - 0.50 * smooth(16, 78, speed);
+  const response = k.drift ? 12 : lerp(13, 8.5, smooth(15, 65, speed));
   k.steerVis = lerp(k.steerVis, inp.steer, 1 - Math.exp(-response * dt));
-  const speedAhead = Math.round((9 + speed * .26) / track.sp);
-  const ahead = (k.idx + speedAhead) % track.N;
-  const courseTurn = angDiff(k.heading, track.H[ahead]);
-  const assist = settings.steerAssist && k.isPlayer && !k.drift && grounded && k.speed > 4 && Math.abs(courseTurn) < .72
-    ? clamp(-courseTurn * .64 - k.lat * .06, -.32, .32) * (1 - Math.abs(inp.steer) * .68) : 0;
+  const aheadIdx = (k.idx + Math.round(10 / track.sp)) % track.N;
+  const targetHeading = Math.atan2(
+    Math.sin(track.H[k.idx]) + Math.sin(track.H[aheadIdx]),
+    Math.cos(track.H[k.idx]) + Math.cos(track.H[aheadIdx]),
+  );
+  const courseTurn = angDiff(k.heading, targetHeading);
+  const headingAssist = Math.abs(courseTurn) < 0.045
+    ? 0 : -Math.sign(courseTurn) * Math.min(0.22, (Math.abs(courseTurn) - 0.045) * 0.38);
+  const edgeOver = Math.max(0, Math.abs(k.lat) - track.halfW * 0.58);
+  const latAssist = -Math.sign(k.lat) * Math.min(0.18, edgeOver * 0.032);
+  const assist = settings.steerAssist && k.isPlayer && !k.drift && grounded && k.speed > 6 && Math.abs(courseTurn) < 0.72
+    ? clamp(headingAssist + latAssist, -0.24, 0.24) * (1 - Math.abs(inp.steer) * 0.78) : 0;
   const turn = k.drift
     ? k.drift * (1.28 + 0.76 * k.steerVis * k.drift)
     : (k.steerVis + assist) * (k.isPlayer ? 2.03 : 2.46) * turnControl;
@@ -262,8 +296,8 @@ export function stepHandling(k, inp, dt, onRoad, grounded) {
   const side = k.sideSpeed * cosYaw + k.speed * sinYaw;
   k.speed = k.speed * cosYaw - k.sideSpeed * sinYaw;
   const target = k.drift ? -k.drift * speed * (0.108 + 0.045 * k.steerVis * k.drift) : 0;
-  const grip = (k.drift ? 98 : 150) * k.v.hnd * traction;
-  const correction = (target - side) * (1 - Math.exp(-(k.drift ? 9 : 17) * traction * dt));
+  const grip = (k.drift ? 98 : 185) * k.v.hnd * traction;
+  const correction = (target - side) * (1 - Math.exp(-(k.drift ? 9 : 22) * traction * dt));
   k.sideSpeed = side + clamp(correction, -grip * dt, grip * dt);
   k.slip = Math.atan2(k.sideSpeed, Math.max(3, Math.abs(k.speed)));
   const sx = Math.sin(k.heading), cz = Math.cos(k.heading);
@@ -395,6 +429,7 @@ export function updateSimulation(k, input, dt) {
   const track = store.track;
   if (k.ghost > 0) k.ghost -= dt;
   if (k.resetHold > 0) { k.resetHold -= dt; return; }
+  updateSlipstream(k, dt);
   const p = k.spec, m = p.mass, l = p.wheelbase;
   const u = k.speed, v = k.sideSpeed, r = k.yawRate;
   const speed = Math.abs(u), a = l * (1 - p.front), b = l * p.front;
@@ -403,8 +438,10 @@ export function updateSimulation(k, input, dt) {
   const fdot = Math.sin(k.heading) * track.T[k.idx].x + Math.cos(k.heading) * track.T[k.idx].z;
   const slope = trackSlope(k.idx) * fdot;
   const shoulder = smooth(track.halfW - 0.4, track.halfW + 3.2, Math.abs(k.lat));
-  const cornerSpeed = settings.cornerAssist && k.isPlayer && !k.finished && accelerator > 0 && u > 10 && fdot > 0.65 && shoulder < 0.4
+  const rawCornerSpeed = k.isPlayer && !k.finished && u > 12 && fdot > 0.65 && shoulder < 0.4
     ? cornerSpeedLimit(k) : Infinity;
+  k.brakeHint = u > rawCornerSpeed + 2.2;
+  const cornerSpeed = settings.cornerAssist && accelerator > 0 ? rawCornerSpeed : Infinity;
   const excess = u - cornerSpeed;
   const throttle = accelerator * (1 - smooth(-1.8, 0.8, excess));
   const autoBrake = settings.cornerAssist ? 0.78 * smooth(0.2, 4.5, excess) : 0;
@@ -433,7 +470,7 @@ export function updateSimulation(k, input, dt) {
   const rearLimit = (m * G * (1 - p.front) + loadShift + aero * 0.57) * grip;
   const reverse = input.reverse !== false && brake > 0 && (u < -0.15 || k.reverseDelay > (k.isPlayer ? 0.38 : 0.25));
   const power = p.kw * 1000 * lerp(0.6, 1, smooth(1400, 5200, k.rpm));
-  const top = currentMax(k);
+  const top = currentMax(k) * (1 + 0.045 * k.draft);
   const forward = Math.max(2.4, u);
   const frontSlip = k.steerAngle - Math.atan2(v + a * r, forward);
   const rearSlip = -Math.atan2(v - b * r, forward);
@@ -459,7 +496,7 @@ export function updateSimulation(k, input, dt) {
   const sin = Math.sin(k.steerAngle), cos = Math.cos(k.steerAngle);
   const fyFront = frontY * cos + frontX * sin;
   const fxFront = frontX * cos - frontY * sin;
-  const drag = (0.6125 * p.drag * speed ** 2 + m * (0.145 + shoulder * (0.42 + 0.025 * speed)))
+  const drag = (0.6125 * p.drag * (1 - 0.28 * k.draft) * speed ** 2 + m * (0.145 + shoulder * (0.42 + 0.025 * speed)))
     * clamp(u / 0.5, -1, 1);
   const inertia = m * (l * 0.48) ** 2;
   k.longAccel = (fxFront + rearX - drag) / m - G * slope;
@@ -497,6 +534,7 @@ export function updateKart(k, inp, dt) {
   if (k.spec) { updateSimulation(k, inp, dt); return; }
   if (k.ghost > 0) k.ghost -= dt;
   if (k.resetHold > 0) { k.resetHold -= dt; return; }
+  updateSlipstream(k, dt);
   const track = store.track;
   k.brakePedal = Number(inp.brake);
   const cc = CC[settings.cc];
@@ -513,12 +551,16 @@ export function updateKart(k, inp, dt) {
   }
   const boosting = k.boost > 0 || k.star > 0;
   if (!onRoad && !boosting) maxS *= lerp(0.64, 0.87, k.v.off);
+  maxS *= 1 + 0.075 * k.draft;
   if (k.boost > 0) { maxS *= 1.38; k.boost -= dt; }
   if (k.star > 0) { maxS *= k.boost > 0 ? 1.0 : 1.22; k.star -= dt; }
-  const acc = cc.acc * k.v.acc * (boosting ? 2.5 : 1);
-  if (boosting && k.speed < maxS) k.speed += acc * 1.5 * dt;
-  if (inp.accel && !inp.brake) {
-    if (k.speed < maxS) k.speed = Math.min(maxS, k.speed + acc * (inp.throttle ?? 1) * dt * (k.speed < 0 ? 2.5 : 1) * (1 - 0.35 * Math.max(0, k.speed) / maxS));
+  const launchRamp = lerp(0.55, 1.0, smooth(0, 14, Math.abs(k.speed)));
+  const acc = cc.acc * k.v.acc * launchRamp * (boosting ? 1.55 : 1) * (1 + 0.22 * k.draft);
+  if ((inp.accel && !inp.brake) || boosting) {
+    const thrust = boosting ? Math.max(1.0, inp.throttle ?? 1) : (inp.throttle ?? 1);
+    if (k.speed < maxS) {
+      k.speed = Math.min(maxS, k.speed + acc * thrust * dt * (k.speed < 0 ? 2.5 : 1) * (1 - 0.32 * Math.max(0, k.speed) / maxS));
+    }
   } else if (inp.brake) {
     if (k.speed > 0) k.speed = Math.max(0, k.speed - 60 * (inp.brakeAmount ?? 1) * dt);
     else if (inp.reverse !== false) k.speed = Math.max(-16, k.speed - 22 * dt);
