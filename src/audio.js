@@ -166,6 +166,10 @@ const SONG_DEFS = {
   t2: { seed: 53, root: 59, bpm: 150, minor: true, prog: [0, 5, 2, 6, 0, 5, 3, 4], style: 'dance', arp: true },
   t3: { seed: 77, root: 64, bpm: 160, minor: false, prog: [0, 4, 5, 3, 0, 4, 3, 4], style: 'dance', arp: true },
   t4: { seed: 91, root: 62, bpm: 152, minor: true, prog: [0, 6, 5, 6, 0, 3, 4, 4], style: 'rock', arp: true },
+  t5: { seed: 109, root: 60, bpm: 146, minor: false, prog: [0, 5, 3, 4, 0, 2, 5, 4], style: 'pop', arp: true },
+  t6: { seed: 127, root: 65, bpm: 156, minor: false, prog: [0, 4, 3, 4, 5, 3, 4, 0], style: 'rock', arp: true },
+  t7: { seed: 149, root: 67, bpm: 154, minor: false, prog: [0, 3, 5, 4, 0, 4, 3, 4], style: 'rock', arp: false },
+  t8: { seed: 173, root: 58, bpm: 158, minor: true, prog: [0, 5, 6, 4, 0, 3, 5, 4], style: 'dance', arp: true },
 };
 const SONGS = {};
 

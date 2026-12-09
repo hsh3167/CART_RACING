@@ -392,7 +392,7 @@ function buildCircuitSurfaces(tr, th, currentScene) {
     currentScene.add(ribbon(tr, ...band(edge, edge + side * 1.8), .032, curbMaterial, 12));
     currentScene.add(ribbon(tr, ...band(edge - side * .44, edge - side * .12), .018, laneMaterial, 10));
   }
-  if (arcadeMode() && !/monza|spa/.test(tr.def.theme)) {
+  if (arcadeMode() && !tr.def.f1) {
     currentScene.add(ribbon(tr, -.15, .15, .016, std(0xefeee8, { map: TEX.dash, transparent: true, emissive: th.night ? 0x444466 : 0x000000 }), 18));
   }
 
@@ -415,7 +415,14 @@ function buildCircuitSurfaces(tr, th, currentScene) {
   }
 
   const painted = gutter.map(c => c.b < 0 ? { ...c, a: c.b - 1.23 } : { ...c, b: c.a + 1.23 });
-  const accent = tr.def.theme === 'desert' ? 0x964b33 : th.night ? 0x373c7c : 0x195f63;
+  const accentByTheme = {
+    desert: 0x964b33,
+    silverstone: 0x1b4d3e,
+    redbullring: 0x154c79,
+    monaco: 0x1e5c8a,
+    singapore: 0x1c3d68,
+  };
+  const accent = accentByTheme[tr.def.theme] ?? (th.night ? 0x373c7c : 0x195f63);
   circuitBand(tr, painted, std(accent, { roughness: .87, emissive: th.night ? 0x14151b : 0x000000 }), .022);
 
   const railMaterial = std(0xeeeeee, {
@@ -494,8 +501,8 @@ function addBrakingBoards(tr, corners) {
 }
 
 function addCircuitScenery(tr) {
-  // Note: castle trackside lamps are placed cleanly in decorate(); avoid duplicate light poles here.
-  if (tr.def.theme === 'castle') return;
+  // Note: night/urban themes place tailored streetlamps and buildings in decorate().
+  if (['castle', 'monaco', 'singapore'].includes(tr.def.theme)) return;
   const random = mulberry32(732 + tr.N);
   const spots = [];
   for (let meters = 30; meters < tr.len; meters += 31) {
@@ -877,6 +884,182 @@ function decorate(tr, th, kind) {
   } else if (kind === 'spa') {
     scatter(tr, 3600 * mult, 6, (x, y, z) => { addTree(x, y, z, Math.random() < 0.8 ? 'pine' : 'leaf', rand(1.0, 1.9)); });
     addBillboards(tr, 10);
+  } else if (kind === 'monaco') {
+    // Riviera pastel harbour apartment blocks
+    const facadeTex = canvasTex(128, 256, (g, w, h) => {
+      g.fillStyle = '#d8cec0'; g.fillRect(0, 0, w, h);
+      for (let y = 12; y < h - 10; y += 22) {
+        for (let x = 10; x < w - 10; x += 22) {
+          g.fillStyle = '#2d3f4e'; g.fillRect(x, y, 12, 13);
+          g.fillStyle = '#e7dfd4'; g.fillRect(x - 1, y + 12, 14, 2);
+        }
+      }
+      g.fillStyle = '#8b6e58'; g.fillRect(0, 0, w, 6);
+    });
+    const bldgG = new THREE.BoxGeometry(1, 1, 1); bldgG.translate(0, 0.5, 0);
+    const bldgs = [];
+    const pastelColors = [0xf2dfc4, 0xf0c29e, 0xe8b49a, 0xded8cc, 0xf3e8d2, 0xd8b89b];
+    scatter(tr, Math.round(280 * mult), 14, (x, y, z) => {
+      const c = new THREE.Color(pastelColors[Math.floor(Math.random() * pastelColors.length)]);
+      bldgs.push({
+        x, y: y - 1, z,
+        s: 1, sx: rand(12, 22), sy: rand(16, 44), sz: rand(12, 22),
+        ry: rand(0, TAU), c,
+      });
+    }, 380);
+    instanced(bldgG, std(0xffffff, { map: facadeTex, roughness: 0.85 }), bldgs);
+
+    // Mediterranean palms along harbourside & hills
+    const palmTrunkG = new THREE.CylinderGeometry(0.28, 0.52, 7.5, 6); palmTrunkG.translate(0, 3.75, 0);
+    const palmFrond = new THREE.ConeGeometry(3.2, 2.2, 7); palmFrond.translate(0, 7.6, 0);
+    const pTrunks = [], pCrowns = [];
+    scatter(tr, Math.round(700 * mult), 6, (x, y, z) => {
+      const s = rand(0.85, 1.35);
+      pTrunks.push({ x, y, z, s });
+      pCrowns.push({ x, y, z, s, ry: rand(0, TAU), c: col(rand(0.24, 0.32), rand(0.45, 0.65), rand(0.24, 0.34)) });
+    }, 420);
+    instanced(palmTrunkG, std(0x7c5a42, { roughness: 0.95 }), pTrunks);
+    instanced(palmFrond, std(0xffffff, { roughness: 0.85, flatShading: true }), pCrowns);
+    addBillboards(tr, 18);
+  } else if (kind === 'silverstone') {
+    scatter(tr, Math.round(1400 * mult), 14, (x, y, z) => { addTree(x, y, z, Math.random() < 0.15 ? 'pine' : 'leaf', rand(0.9, 1.55)); });
+    // Scattered British airfield hangars / paddock buildings
+    const hangars = [];
+    const hangarG = new THREE.BoxGeometry(24, 9, 32); hangarG.translate(0, 4.5, 0);
+    const hRoofG = new THREE.CylinderGeometry(12, 12, 32, 10, 1, false, 0, Math.PI);
+    hRoofG.rotateZ(Math.PI / 2); hRoofG.rotateY(Math.PI / 2); hRoofG.scale(1, 0.42, 1); hRoofG.translate(0, 9, 0);
+    const hangarRoofs = [];
+    for (let k = 0; k < 6; k++) scatter(tr, 1, 45, (x, y, z) => {
+      const ry = rand(0, TAU);
+      hangars.push({ x, y: y - 0.5, z, s: 1, ry });
+      hangarRoofs.push({ x, y: y - 0.5, z, s: 1, ry });
+    }, 360);
+    instanced(hangarG, std(0xd7dee5, { roughness: 0.72 }), hangars);
+    instanced(hRoofG, std(0x4b5c6e, { roughness: 0.55, metalness: 0.3 }), hangarRoofs);
+    addBillboards(tr, 18);
+  } else if (kind === 'redbullring') {
+    scatter(tr, Math.round(3200 * mult), 6, (x, y, z) => { addTree(x, y, z, Math.random() < 0.9 ? 'pine' : 'leaf', rand(1.0, 2.0)); });
+    // Scattered Styrian Alpine chalets
+    const chaletBodyG = new THREE.BoxGeometry(10, 6, 12); chaletBodyG.translate(0, 3, 0);
+    const chaletRoofG = new THREE.ConeGeometry(9.5, 4.5, 4); chaletRoofG.rotateY(Math.PI / 4); chaletRoofG.translate(0, 8.2, 0);
+    const cBodies = [], cRoofs = [];
+    scatter(tr, Math.round(40 * mult), 28, (x, y, z) => {
+      const s = rand(0.9, 1.35), ry = rand(0, TAU);
+      cBodies.push({ x, y: y - 0.4, z, s, ry });
+      cRoofs.push({ x, y: y - 0.4, z, s, ry });
+    }, 520);
+    instanced(chaletBodyG, std(0xece4d4, { roughness: 0.85 }), cBodies);
+    instanced(chaletRoofG, std(0x7c3626, { roughness: 0.85 }), cRoofs);
+
+    // Stylized Red Bull Ring Monument in largest open infield pocket
+    let best = null;
+    const bb = tr.bounds;
+    for (let k = 0; k < 300; k++) {
+      const x = rand(bb.minX, bb.maxX), z = rand(bb.minZ, bb.maxZ);
+      const d = nearest(tr, x, z, 4).d;
+      if (!best || d > best.d) best = { x, z, d };
+    }
+    if (best && best.d > tr.wallD + 22) {
+      const mon = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(18, 22, 4, 16), std(0x3a434e, { roughness: 0.7 }));
+      base.position.y = 2; mon.add(base);
+      const archM = std(0xd50000, { roughness: 0.35, metalness: 0.45 });
+      const goldM = std(0xffc400, { roughness: 0.3, metalness: 0.65 });
+      for (const ang of [-0.28, 0.28]) {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(22, 2.1, 10, 28, Math.PI), archM);
+        arch.position.y = 4; arch.rotation.y = ang; arch.castShadow = true; mon.add(arch);
+      }
+      const core = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 12), goldM);
+      core.position.y = 14; core.castShadow = true; mon.add(core);
+      mon.position.set(best.x, tr.terrainH(best.x, best.z) - 0.5, best.z);
+      mon.scale.setScalar(clamp((best.d - tr.wallD - 8) / 38, 0.55, 1.3));
+      store.scene.add(mon);
+    }
+    addBillboards(tr, 14);
+  } else if (kind === 'singapore') {
+    // Illuminated Marina Bay skyscrapers (emissive night windows -> Bloom with 0 dynamic point lights)
+    const winTex = canvasTex(128, 256, (g, w, h) => {
+      g.fillStyle = '#0c1322'; g.fillRect(0, 0, w, h);
+      for (let y = 8; y < h - 8; y += 14) {
+        for (let x = 8; x < w - 8; x += 14) {
+          const lit = ((x * 7 + y * 13) % 5) !== 0;
+          g.fillStyle = lit ? ((x + y) % 3 === 0 ? '#8ae6ff' : '#ffe39a') : '#162238';
+          g.fillRect(x, y, 8, 8);
+        }
+      }
+    });
+    const towerG = new THREE.BoxGeometry(1, 1, 1); towerG.translate(0, 0.5, 0);
+    const towers = [];
+    const skyColors = [0x9be7ff, 0xbfd4ff, 0xffe4b5, 0x80cbc4];
+    scatter(tr, Math.round(240 * mult), 18, (x, y, z) => {
+      towers.push({
+        x, y: y - 1, z,
+        s: 1, sx: rand(14, 26), sy: rand(26, 86), sz: rand(14, 26),
+        ry: rand(0, TAU), c: new THREE.Color(skyColors[Math.floor(Math.random() * skyColors.length)]),
+      });
+    }, 520);
+    instanced(towerG, std(0xffffff, { map: winTex, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0.72, roughness: 0.5 }), towers);
+
+    // Trackside F1 stadium floodlight poles
+    const fPoleG = new THREE.CylinderGeometry(0.24, 0.34, 14, 6); fPoleG.translate(0, 7, 0);
+    const fHeadG = new THREE.BoxGeometry(3.2, 1.1, 0.6); fHeadG.translate(0, 14.1, 0);
+    const fPoles = [], fHeads = [];
+    for (let i = 0; i < tr.N; i += Math.round(36 / tr.sp)) {
+      for (const s of [-1, 1]) {
+        const d = s * (tr.wallD + 2.4), x = tr.P[i].x + tr.R[i].x * d, z = tr.P[i].z + tr.R[i].z * d;
+        if (nearest(tr, x, z, 1).d < tr.wallD + 0.5) continue;
+        const ry = tr.H[i] + (s > 0 ? Math.PI / 2 : -Math.PI / 2);
+        fPoles.push({ x, y: tr.Y[i], z, s: 1, ry });
+        fHeads.push({ x, y: tr.Y[i], z, s: 1, ry });
+      }
+    }
+    instanced(fPoleG, std(0x3a4352, { metalness: 0.6, roughness: 0.5 }), fPoles);
+    instanced(fHeadG, new THREE.MeshBasicMaterial({ color: 0xfff8e6 }), fHeads, false);
+
+    // Rotating Marina Bay Observation Wheel in largest open pocket
+    let best = null;
+    const bb = tr.bounds;
+    for (let k = 0; k < 300; k++) {
+      const x = rand(bb.minX, bb.maxX), z = rand(bb.minZ, bb.maxZ);
+      const d = nearest(tr, x, z, 4).d;
+      if (!best || d > best.d) best = { x, z, d };
+    }
+    if (best && best.d > tr.wallD + 24) {
+      const wheelGrp = new THREE.Group();
+      const legM = std(0x708090, { metalness: 0.6, roughness: 0.45 });
+      for (const s of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 52, 8), legM);
+        leg.position.set(s * 14, 24, 0); leg.rotation.z = s * 0.28; wheelGrp.add(leg);
+      }
+      const rotor = new THREE.Group();
+      rotor.position.y = 44; rotor.userData.dyn = true;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(34, 0.95, 10, 40), new THREE.MeshBasicMaterial({ color: 0x62d9ff }));
+      rotor.add(rim);
+      const innerRim = new THREE.Mesh(new THREE.TorusGeometry(27, 0.55, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffe082 }));
+      rotor.add(innerRim);
+      const spokeG = new THREE.BoxGeometry(0.4, 68, 0.4);
+      const spokeM = std(0xb0c0d0, { metalness: 0.5 });
+      for (let sp = 0; sp < 8; sp++) {
+        const spoke = new THREE.Mesh(spokeG, spokeM);
+        spoke.rotation.z = sp * Math.PI / 8;
+        rotor.add(spoke);
+      }
+      const podG = new THREE.BoxGeometry(2.6, 2.2, 3.2);
+      const podM = new THREE.MeshBasicMaterial({ color: 0x80e8ff });
+      for (let p = 0; p < 16; p++) {
+        const a = p * TAU / 16;
+        const pod = new THREE.Mesh(podG, podM);
+        pod.position.set(Math.cos(a) * 35.2, Math.sin(a) * 35.2, 0);
+        rotor.add(pod);
+      }
+      wheelGrp.add(rotor);
+      wheelGrp.position.set(best.x, tr.terrainH(best.x, best.z) - 1, best.z);
+      wheelGrp.scale.setScalar(clamp((best.d - tr.wallD - 8) / 48, 0.55, 1.2));
+      wheelGrp.rotation.y = Math.PI * 0.25;
+      store.scene.add(wheelGrp);
+      store.anims.push(dt => { rotor.rotation.z += dt * 0.14; });
+    }
+    addBillboards(tr, 16);
   }
   instanced(trunkG, trunkM, trunks);
   instanced(leafG, leafM, leaves);
@@ -1011,11 +1194,16 @@ export function buildWorld(tr) {
   addGantry(tr, 0, banner2('START  ·  FINISH', '#c62828', '#ffffff'), true);
   addGantry(tr, Math.floor(tr.N * 0.33), banner2(...TEX.brands[3]));
   addGantry(tr, Math.floor(tr.N * 0.66), banner2(...TEX.brands[1]));
-  const gsN = def.theme === 'monza' ? 5 : def.theme === 'spa' ? 3 : 2;
+  const gsCounts = { monza: 5, silverstone: 4, redbullring: 4, singapore: 4, spa: 3, monaco: 3 };
+  const gsN = gsCounts[def.theme] ?? 2;
   const gsStep = Math.round(64 / tr.sp);
   for (let k = 0; k < gsN; k++) addGrandstand(tr, (tr.N - Math.round(50 / tr.sp) - k * gsStep + tr.N * 2) % tr.N, 1);
   if (def.theme === 'monza') for (let k = 0; k < 3; k++) addGrandstand(tr, Math.floor(tr.N * 0.1) + k * gsStep, -1);
-  if (def.theme === 'spa') addGrandstand(tr, Math.floor(tr.N * 0.14), -1);
+  else if (def.theme === 'silverstone' || def.theme === 'redbullring' || def.theme === 'singapore') {
+    for (let k = 0; k < 2; k++) addGrandstand(tr, Math.floor(tr.N * 0.12) + k * gsStep, -1);
+  } else if (def.theme === 'spa' || def.theme === 'monaco') {
+    addGrandstand(tr, Math.floor(tr.N * 0.14), -1);
+  }
   addPits(tr, th);
 
   // 대시 패널

@@ -1110,12 +1110,14 @@ function selectSetup(page) {
 function buildMenu() {
   $('chars').innerHTML = CHARS.map((c, i) => '<button class="card char" data-i="' + i + '"><span class="emo">' + c.emoji + '</span><b>' + c.name + '</b></button>').join('');
   $('vehs').innerHTML = VEHICLES.map((v, i) => '<button class="card veh" data-i="' + i + '"><b>' + v.icon + ' ' + v.name + '</b><small>' + v.desc + '</small></button>').join('');
-  $('tracks').innerHTML = TRACKS.map((tr, i) => '<button class="card trk" data-i="' + i + '"><canvas width="120" height="48" data-t="' + i + '"></canvas><b>' + tr.name + '</b></button>').join('');
+  $('tracks').innerHTML = TRACKS.map((tr, i) => '<button class="card trk" data-i="' + i + '">'
+    + (tr.f1 ? '<span class="trk-badge">F1</span>' : '')
+    + '<canvas width="120" height="48" data-t="' + i + '"></canvas><b>' + tr.name + '</b></button>').join('');
   $('tracks').querySelectorAll('canvas').forEach(cv => drawTrackPreview(cv, TRACKS[+cv.dataset.t]));
   $('driveModes').innerHTML = '<button class="drive-card" data-drive="arcade"><small>초급자</small><b>아케이드</b></button>'
     + '<button class="drive-card" data-drive="simulation"><small>고급자</small><b>레이싱 시뮬레이션</b></button>';
   $('modes').innerHTML = '<button class="format" data-mode="race">그랑프리</button>'
-    + '<button class="format" data-mode="cup">챔피언십 (5코스)</button>'
+    + '<button class="format" data-mode="cup">챔피언십 (' + TRACKS.length + '코스)</button>'
     + '<button class="format" data-mode="trial">타임어택</button>';
 
   for (const button of document.querySelectorAll('[data-setup]')) button.onclick = () => selectSetup(button.dataset.setup);
@@ -1232,7 +1234,7 @@ function updateModeUI() {
   $('ccTitle').textContent = sim ? 'AI 난이도' : '엔진 클래스';
   $('ccSetup').classList.toggle('hidden', trial && sim);
   $('startLabel').textContent = trial ? '타임어택 시작' : cup ? '챔피언십 시작' : '레이스 시작';
-  $('raceSummary').textContent = (cup ? '5개 서킷 투어 · 8대 출전' : TRACKS[settings.track].name + ' · ' + (trial ? '단독 주행' : '8대 출전')) + ' · 3랩';
+  $('raceSummary').textContent = (cup ? TRACKS.length + '개 서킷 투어 · 8대 출전' : TRACKS[settings.track].name + ' · ' + (trial ? '단독 주행' : '8대 출전')) + ' · 3랩';
 
   const vehicle = VEHICLES[settings.veh], spec = RACE_CARS[vehicle.id];
   $('carName').textContent = vehicle.name;
