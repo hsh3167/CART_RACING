@@ -673,11 +673,32 @@ function updateVisuals(k, dt, t, alpha = 1) {
   const m = k.m, pose = k.pose;
   m.group.position.set(lerp(pose.x, k.pos.x, alpha), lerp(pose.y, k.gy + k.y, alpha), lerp(pose.z, k.pos.z, alpha));
   m.group.rotation.y = pose.heading + angDiff(pose.heading, k.heading) * alpha + k.spinAng;
-  m.group.rotation.x = -k.pitch + (k.y > 0 ? -0.08 : 0);
+  m.group.rotation.x = -k.pitch;
 
-  const roll = k.spec ? -clamp(k.latAccel / 9.81, -1.7, 1.7) * 0.031
-    : k.drift ? k.drift * 0.11 : k.steerVis * 0.055 * clamp(k.speed / 40, 0, 1);
+  // Move only the sprung chassis (m.body) on suspension so wheels remain planted flat on tarmac
+  m.body.rotation.x = -(k.suspPitch || 0) + (k.y > 0 ? -0.07 : 0);
+  const roll = k.spec ? -clamp(k.latAccel / 9.81, -1.7, 1.7) * 0.032
+    : k.drift ? k.drift * 0.085 : k.steerVis * 0.048 * clamp(k.speed / 40, 0, 1);
   m.body.rotation.z = lerp(m.body.rotation.z, roll, 1 - Math.exp(-13 * dt));
+
+  if (dt > 0) {
+    k.suspVel = (k.suspVel || 0) + (-(k.suspHeave || 0) * 95 - (k.suspVel || 0) * 14) * dt;
+    k.suspHeave = clamp((k.suspHeave || 0) + k.suspVel * dt, -0.10, 0.04);
+  }
+  const onRoad = !store.track || Math.abs(k.lat) <= store.track.halfW + 1.8;
+  const downforceSquat = -0.028 * smooth(22, 85, Math.abs(k.speed));
+  const roadRipple = k.y <= 0.01
+    ? (onRoad ? Math.sin(k.wheelRot * 1.9) * 0.005 * clamp(Math.abs(k.speed) / 40, 0, 1)
+      : Math.sin(k.wheelRot * 2.6) * 0.020 * clamp(Math.abs(k.speed) / 25, 0, 1))
+    : 0;
+  m.body.position.y = (k.suspHeave || 0) + downforceSquat + roadRipple;
+
+  const air = Math.max(0, k.y);
+  m.shadowBlob.position.y = -air + 0.024;
+  const shadowScale = 1 + air * 0.14;
+  m.shadowBlob.scale.set(shadowScale, shadowScale, 1);
+  const baseShadowOp = (store.raceLite || Q().shadow === 0 || store.theme?.night) ? 0.84 : 0.62;
+  m.shadowBlob.material.opacity = baseShadowOp * Math.max(0.25, 1 - air * 0.42);
   k.wheelRot += k.speed * dt;
   for (const w of m.wheels) {
     w.spin.rotation.x = k.wheelRot / w.radius;
@@ -956,7 +977,7 @@ function renderScene(dt, t) {
   PostFX.setBoost(store.state === 'race' && !lookBack ? (boosting ? 0.26 : 0.11 * smooth(0.65, 1, pace)) : 0);
 
   store.skyMesh.position.copy(camera.position);
-  store.sun.target.position.set(position.x + fx * 40, k.gy, position.z + fz * 40);
+  store.sun.target.position.set(position.x + fx * 20, k.gy, position.z + fz * 20);
   store.sun.position.copy(store.sun.target.position).addScaledVector(store.sun.userData.dir, 400);
   if (settings.mode === TRIAL) drawTrialGhost(k);
   PostFX.render(store.renderer, store.scene, camera);
@@ -1048,16 +1069,16 @@ function renderMenuBG(t) {
     light(0x73f7df, 1.28, 3.5, 3.5, -4.5);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshLambertMaterial({ color: 0x263349 }));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -.22; floor.receiveShadow = true;
+    floor.position.y = -.238; floor.receiveShadow = true;
     menuScene.add(floor);
     const platform = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.65, .2, 80), new THREE.MeshStandardMaterial({ color: 0x39465b, metalness: .42, roughness: .58 }));
-    platform.position.y = -.11; platform.receiveShadow = true;
+    platform.position.y = -.128; platform.receiveShadow = true;
     menuScene.add(platform);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(3.53, .033, 6, 90), new THREE.MeshBasicMaterial({ color: 0xacd25a }));
-    ring.rotation.x = Math.PI / 2; ring.position.y = -.01; menuScene.add(ring);
+    ring.rotation.x = Math.PI / 2; ring.position.y = -.028; menuScene.add(ring);
     for (const x of [-4.45, 4.45]) {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(.06, .03, 11), new THREE.MeshBasicMaterial({ color: 0x465d7c }));
-      strip.position.set(x, -.196, -.14);
+      strip.position.set(x, -.214, -.14);
       menuScene.add(strip);
     }
     menuCam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
@@ -1369,7 +1390,6 @@ function setRaceLite(enabled, manual = false) {
   store.manualRaceQuality ||= manual;
   lowFpsWindows = 0;
   for (const scenery of store.scene.userData.optionalScenery) scenery.visible = !enabled;
-  for (const k of store.karts) k.m.shadowBlob.visible = enabled;
   store.sun.castShadow = !enabled && Q().shadow > 0;
   store.prScale = enabled ? Math.min(store.prScale, 0.65) : Math.min(1, Math.max(store.prScale, 0.65));
   $('speedLines').style.opacity = 0;

@@ -33,6 +33,10 @@ export class Kart {
     this.vy = 0;
     this.gy = 0;
     this.pitch = 0;
+    this.suspPitch = 0;
+    this.suspHeave = 0;
+    this.suspVel = 0;
+    this.prevSpeed = 0;
     this.idx = 0;
     this.lat = 0;
     this.lap = 0;
@@ -206,7 +210,8 @@ export function returnToCourse(k) {
   k.lat = slot;
   k.gy = track.Y[k.idx];
   k.y = 0; k.vy = 0;
-  k.speed = k.sideSpeed = k.slip = 0;
+  k.speed = k.sideSpeed = k.slip = k.prevSpeed = 0;
+  k.suspPitch = k.suspHeave = k.suspVel = 0;
   k.draft = 0;
   k.brakeHint = false;
   k.spin = k.spinAng = k.stall = 0;
@@ -527,7 +532,8 @@ export function updateSimulation(k, input, dt) {
   project(k, true);
   resolveTrackWall(k);
   k.gy = groundY(k);
-  k.pitch = lerp(k.pitch, Math.atan(slope) + clamp(k.longAccel / G, -1.5, 1.0) * 0.04, 1 - Math.exp(-8 * dt));
+  k.pitch = lerp(k.pitch, Math.atan(slope), 1 - Math.exp(-16 * dt));
+  k.suspPitch = lerp(k.suspPitch, clamp(k.longAccel / G, -1.5, 1.0) * 0.036, 1 - Math.exp(-10 * dt));
 }
 
 export function updateKart(k, inp, dt) {
@@ -582,6 +588,7 @@ export function updateKart(k, inp, dt) {
     if (inp.hop && !k.driftIntent && Math.abs(inp.steer) > 0.22) k.driftIntent = Math.sign(inp.steer);
     if (k.y <= 0) {
       k.y = 0; k.vy = 0;
+      k.suspVel = Math.min(k.suspVel, -1.35);
       if (inp.hop && k.driftIntent && k.speed > 18 && k.spin <= 0) k.drift = k.driftIntent;
       k.driftIntent = 0;
     }
@@ -601,7 +608,10 @@ export function updateKart(k, inp, dt) {
   project(k, true);
   resolveTrackWall(k);
   k.gy = groundY(k);
-  k.pitch = lerp(k.pitch, Math.atan(slope), 1 - Math.exp(-10 * dt));
+  const rawAccel = (k.speed - k.prevSpeed) / Math.max(dt, 1e-4);
+  k.prevSpeed = k.speed;
+  k.suspPitch = lerp(k.suspPitch, clamp(rawAccel / G, -1.3, 1.0) * 0.032, 1 - Math.exp(-10 * dt));
+  k.pitch = lerp(k.pitch, Math.atan(slope), 1 - Math.exp(-16 * dt));
 
   for (const d of store.dashes) {
     const di = (k.idx - d.idx + track.N) % track.N;

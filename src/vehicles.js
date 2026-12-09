@@ -113,7 +113,7 @@ export function mergeCar(body, wheels, paint) {
   }
   for (const w of wheels) {
     const mergeable = w.spin.children.filter(c => !c.userData.keep);
-    mergeMeshes(body, mergeable, w.spin);
+    mergeMeshes(w.steer, mergeable, w.spin);
   }
 }
 
@@ -434,8 +434,9 @@ export function buildCar(vid, ch, detail = 0, hero = false, isPlayer = false) {
     for (const side of [-1, 1]) {
       const r = axle === rearZ && openWheel ? radius * 1.07 : radius;
       const steer = new THREE.Group(), spin = new THREE.Group();
-      steer.position.set(side * halfTrack, r, axle);
-      body.add(steer); steer.add(spin);
+      // Keep wheels unsprung under group and seat them slightly into the contact patch
+      steer.position.set(side * halfTrack, r - 0.032, axle);
+      group.add(steer); steer.add(spin);
       mesh(new THREE.LatheGeometry(tyreProfile.map(([rad, edge]) => new THREE.Vector2(rad * r, edge * width)), segments), rubber, 0, 0, 0, spin).rotation.z = Math.PI / 2;
       const face = side * width * .522;
       const cyl = (rad, thick, pos, mat, keep = false) => {
@@ -492,7 +493,7 @@ export function buildCar(vid, ch, detail = 0, hero = false, isPlayer = false) {
       blending: THREE.AdditiveBlending,
     });
     const sp = new THREE.Mesh(sparkGeo, mat);
-    sp.position.set(side * (halfTrack + 0.1), 0.24, rearZ - 0.52);
+    sp.position.set(side * (halfTrack + 0.1), 0.12, rearZ - 0.52);
     sp.visible = false;
     group.add(sp);
     sparks.push(sp);
@@ -536,13 +537,24 @@ export function buildCar(vid, ch, detail = 0, hero = false, isPlayer = false) {
   flame.rotation.x = -Math.PI / 2;
   flame.visible = false;
 
+  const shadowW = halfTrack * 2 + width + 0.65;
+  const shadowL = (zMax - zMin) + 0.90;
+  const shadowZ = (zMin + zMax) * 0.5;
   const shadowBlob = mesh(
-    new THREE.PlaneGeometry(2.85, 5.4),
-    new THREE.MeshBasicMaterial({ map: TEX.blob, transparent: true, depthWrite: false, opacity: .59 }),
-    0, .04, 0, group,
+    new THREE.PlaneGeometry(shadowW, shadowL),
+    new THREE.MeshBasicMaterial({
+      map: TEX.blob,
+      transparent: true,
+      depthWrite: false,
+      opacity: .72,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    }),
+    0, .024, shadowZ, group,
   );
   shadowBlob.rotation.x = -Math.PI / 2;
-  shadowBlob.visible = !q.shadow && !hero;
+  shadowBlob.visible = !hero;
 
   group.traverse(node => { if (node.isMesh && !node.material.transparent) node.castShadow = q.shadow > 0; });
 

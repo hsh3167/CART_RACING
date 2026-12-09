@@ -1112,10 +1112,10 @@ export function buildWorld(tr) {
   sun.userData.dir = new THREE.Vector3(...th.sunDir).normalize();
   sun.castShadow = q.shadow > 0;
   sun.shadow.mapSize.set(q.shadow || 512, q.shadow || 512);
-  const sr = q.shadow >= 2048 ? 110 : 70;
+  const sr = q.shadow >= 2048 ? 90 : 48;
   Object.assign(sun.shadow.camera, { left: -sr, right: sr, top: sr, bottom: -sr, near: 10, far: 900 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.6;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.06;
   currentScene.add(sun);
   currentScene.add(sun.target);
   store.sun = sun;

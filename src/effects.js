@@ -80,7 +80,7 @@ function stampMark(k, stamp, x, z, last) {
   const length = Math.hypot(dx, dz);
   if (length < 0.15 || length > 5.5) return;
   const y = groundY({ pos: { x, z }, idx: k.idx });
-  stamp.position.set((x + last.x) * 0.5, (y + last.y) * 0.5 + 0.055, (z + last.z) * 0.5);
+  stamp.position.set((x + last.x) * 0.5, (y + last.y) * 0.5 + 0.028, (z + last.z) * 0.5);
   stamp.rotation.set(-Math.PI / 2 + Math.atan2(y - last.y, length), Math.atan2(dx, dz), 0, 'YXZ');
   stamp.scale.set(0.26, Math.hypot(length, y - last.y) * 1.06, 1);
   stamp.updateMatrix();

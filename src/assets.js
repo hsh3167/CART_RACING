@@ -121,13 +121,58 @@ export function makeTextures() {
   TEX.stone = bricks('#6d6490', '#2c2544', 14);
   TEX.adobe = bricks('#c98a52', '#8d5a30', 16);
 
-  TEX.blob = canvasTex(64, 128, (g, w, h) => {
-    const gr = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
-    gr.addColorStop(0, 'rgba(0,0,0,0.75)');
-    gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.setTransform(1, 0, 0, 2, 0, -h / 2);
-    g.fillStyle = gr;
-    g.fillRect(0, 0, w, h * 2);
+  TEX.blob = canvasTex(128, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.save();
+    g.setTransform(1, 0, 0, h / w, 0, 0);
+    const outer = g.createRadialGradient(w / 2, w / 2, w * 0.08, w / 2, w / 2, w * 0.5);
+    outer.addColorStop(0, 'rgba(0,0,0,0.44)');
+    outer.addColorStop(0.65, 'rgba(0,0,0,0.22)');
+    outer.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = outer;
+    g.fillRect(0, 0, w, w);
+    g.restore();
+
+    const roundRectPath = (x, y, rw, rh, r) => {
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.lineTo(x + rw - r, y);
+      g.quadraticCurveTo(x + rw, y, x + rw, y + r);
+      g.lineTo(x + rw, y + rh - r);
+      g.quadraticCurveTo(x + rw, y + rh, x + rw - r, y + rh);
+      g.lineTo(x + r, y + rh);
+      g.quadraticCurveTo(x, y + rh, x, y + rh - r);
+      g.lineTo(x, y + r);
+      g.quadraticCurveTo(x, y, x + r, y);
+      g.closePath();
+    };
+    g.filter = 'blur(5px)';
+    g.fillStyle = 'rgba(0,0,0,0.68)';
+    roundRectPath(w * 0.17, h * 0.09, w * 0.66, h * 0.82, w * 0.14);
+    g.fill();
+    g.filter = 'blur(2px)';
+    g.fillStyle = 'rgba(0,0,0,0.88)';
+    roundRectPath(w * 0.22, h * 0.13, w * 0.56, h * 0.74, w * 0.11);
+    g.fill();
+    g.filter = 'none';
+
+    for (const cx of [w * 0.20, w * 0.80]) {
+      for (const cy of [h * 0.21, h * 0.79]) {
+        g.save();
+        g.translate(cx, cy);
+        g.scale(1, 1.35);
+        const r = w * 0.13;
+        const gr = g.createRadialGradient(0, 0, r * 0.2, 0, 0, r);
+        gr.addColorStop(0, 'rgba(0,0,0,0.96)');
+        gr.addColorStop(0.55, 'rgba(0,0,0,0.72)');
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr;
+        g.beginPath();
+        g.arc(0, 0, r, 0, TAU);
+        g.fill();
+        g.restore();
+      }
+    }
   }, true, true);
 
   TEX.checker = canvasTex(256, 32, g => {
