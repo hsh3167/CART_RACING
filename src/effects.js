@@ -1,11 +1,21 @@
-'use strict';
+import { clamp, rand } from './constants.js';
+import { Q, store } from './state.js';
+import { getSharedTextures } from './assets.js';
+import { Sound } from './audio.js';
+import { WHEEL_DIMENSIONS } from './vehicles.js';
+import { groundY } from './physics.js';
 
-let effects = null;
-let cameraShake = 0, speedEffect = 0;
+export let effects = null;
+export let cameraShake = 0;
+export let speedEffect = 0;
 const fxColor = new THREE.Color();
 
-function initEffects() {
-  const count = Q === QUALITY.low ? 72 : 240;
+export function setSpeedEffect(v) { speedEffect = v; }
+export function decayCameraShake(factor) { cameraShake *= factor; }
+
+export function initEffects() {
+  const q = Q();
+  const count = q.shadow === 0 ? 72 : 240;
   const coords = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const geo = new THREE.BufferGeometry();
@@ -16,23 +26,24 @@ function initEffects() {
     size: 0.42, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
   points.frustumCulled = false;
-  scene.add(points);
+  store.scene.add(points);
 
-  const markCount = Q === QUALITY.low ? 124 : 360;
+  const markCount = q.shadow === 0 ? 124 : 360;
   const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
     color: 0x201a20, opacity: 0.44, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
   }), markCount);
   marks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   marks.count = 0;
   marks.frustumCulled = false;
-  scene.add(marks);
+  store.scene.add(marks);
   effects = { points, coords, colors, parts: [], count, marks, markCount, markIndex: 0, stamp: new THREE.Object3D() };
   cameraShake = 0;
   speedEffect = 0;
-  $('speedLines').style.opacity = 0;
+  const sl = document.getElementById('speedLines');
+  if (sl) sl.style.opacity = 0;
 }
 
-function emitV3(k, count, hex, kind) {
+export function emitV3(k, count, hex, kind) {
   if (!effects) return;
   const { parts } = effects;
   fxColor.setHex(hex);
@@ -48,18 +59,19 @@ function emitV3(k, count, hex, kind) {
       vx: -Math.sin(angle) * (kind === 'boost' ? 14 : 2) + rand(-6, 6),
       vy: rand(0.6, kind === 'impact' ? 8 : 3.5),
       vz: -Math.cos(angle) * (kind === 'boost' ? 14 : 2) + rand(-6, 6),
-      r: fxColor.r, g: fxColor.g, b: fxColor.b, life: rand(0.13, kind === 'impact' ? 0.5 : 0.33),
+      r: fxColor.r, g: fxColor.g, b: fxColor.b,
+      life: rand(0.13, kind === 'impact' ? 0.5 : 0.33),
     });
   }
 }
 
-function impactV3(k, force) {
+export function impactV3(k, force) {
   if (k.impactCooldown > 0) return;
   k.impactCooldown = 0.24;
-  emitV3(k, Math.round(clamp(force * 0.6, 4, Q === QUALITY.low ? 9 : 24)), 0xffa63b, 'impact');
+  emitV3(k, Math.round(clamp(force * 0.6, 4, Q().shadow === 0 ? 9 : 24)), 0xffa63b, 'impact');
   if (k.isPlayer) {
     cameraShake = Math.max(cameraShake, clamp(force / 34, 0.14, 0.85));
-    Sound.beep(125 - Math.min(35, force), 0.12, 'square', 0.06);
+    Sound.crash(force);
   }
 }
 
@@ -78,23 +90,29 @@ function stampMark(k, stamp, x, z, last) {
   effects.marks.instanceMatrix.needsUpdate = true;
 }
 
-function recordSkid(k) {
-  const shouldMark = k.y === 0 && k.speed > 17 && Math.abs(k.lat) < track.halfW - 1.2
-    && (k.drift || Math.abs(k.slip) > 0.12);
+export function recordSkid(k) {
+  const track = store.track;
+  const shouldMark = k.y === 0 && k.speed > 14 && Math.abs(k.lat) < track.halfW - 1.1
+    && (k.drift || Math.abs(k.slip) > 0.11 || (k.spec && (k.tyreUse > 0.88 || (k.absAssist && k.speed > 20))));
   if (!shouldMark) { k.skidWheels = null; return; }
   if (!k.skidWheels) k.skidWheels = [null, null];
+  const [halfTrack, , rearZ] = WHEEL_DIMENSIONS[k.v.id];
   const sin = Math.sin(k.heading), cos = Math.cos(k.heading);
   for (let i = 0; i < 2; i++) {
-    const side = i ? 1.02 : -1.02;
-    const x = k.pos.x - sin * 1.45 + cos * side;
-    const z = k.pos.z - cos * 1.45 - sin * side;
+    const side = i ? halfTrack : -halfTrack;
+    const x = k.pos.x + sin * rearZ + cos * side;
+    const z = k.pos.z + cos * rearZ - sin * side;
     const last = k.skidWheels[i];
     if (last) stampMark(k, effects.stamp, x, z, last);
     k.skidWheels[i] = { x, y: groundY({ pos: { x, z }, idx: k.idx }), z };
   }
+  if (k.spec && k.tyreUse > 0.91 && (k.isPlayer || Q().shadow > 0)) {
+    emitV3(k, 1, 0x8e99a6, 'smoke');
+  }
 }
 
-function updateEffects(dt) {
+export function updateEffects(dt) {
+  if (!effects) return;
   const { parts, coords, colors, points } = effects;
   for (let i = parts.length - 1; i >= 0; i--) {
     const part = parts[i];
@@ -116,9 +134,9 @@ function updateEffects(dt) {
   }
 }
 
-function disposeScene(root) {
+export function disposeScene(root) {
   if (!root) return;
-  const sharedTextures = new Set(Object.values(TEX));
+  const sharedTextures = getSharedTextures();
   const geometries = new Set(), materials = new Set(), textures = new Set();
   root.traverse(object => {
     if (object.geometry) geometries.add(object.geometry);
@@ -128,7 +146,9 @@ function disposeScene(root) {
   });
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) {
-    for (const value of Object.values(material)) if (value?.isTexture && !sharedTextures.has(value)) textures.add(value);
+    for (const value of Object.values(material)) {
+      if (value?.isTexture && !sharedTextures.has(value)) textures.add(value);
+    }
     material.dispose();
   }
   for (const texture of textures) texture.dispose();

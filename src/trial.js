@@ -1,19 +1,15 @@
-'use strict';
+import { ARCADE, CC, SIMULATION, TRACKS, TRIAL, VEHICLES, angDiff, clamp, fmt, lerp, smooth } from './constants.js';
+import { settings, simulationMode, store } from './state.js';
+import { buildCar } from './vehicles.js';
+import { groundY } from './physics.js';
 
-const TRIAL_RECORDS = 'super-kart-v4-time-trial-1';
+export const TRIAL_RECORDS = 'super-kart-v4-time-trial-1';
 const V3_TRIAL_RECORDS = 'super-kart-v3-time-trial-2';
 const LEGACY_TRIAL_RECORDS = 'super-kart-v3-time-trial-1';
 const GHOST_SAMPLE_INTERVAL = 0.1;
 const GHOST_MAX_SAMPLES = 2402;
-let ghostEnabled = true;
-try { ghostEnabled = localStorage.getItem('super-kart-v3-ghost') !== 'off'; } catch (error) { }
 
-function setGhostEnabled(enabled) {
-  ghostEnabled = enabled;
-  try { localStorage.setItem('super-kart-v3-ghost', enabled ? 'on' : 'off'); } catch (error) { }
-}
-
-function trialKey() {
+export function trialKey() {
   const trackId = TRACKS[settings.track].theme;
   return simulationMode() ? SIMULATION + ':' + trackId + ':v42' : ARCADE + ':' + trackId + ':' + CC[settings.cc].name;
 }
@@ -29,16 +25,16 @@ function recordTime(value) {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-function readTrialRecords(store = readRecordStore(TRIAL_RECORDS)) {
-  const course = store[trialKey()];
+export function readTrialRecords(recordStore = readRecordStore(TRIAL_RECORDS)) {
+  const course = recordStore[trialKey()];
   const overall = course?.overall;
   const machine = course?.machines?.[VEHICLES[settings.veh].id];
   const oldKey = TRACKS[settings.track].theme + ':' + CC[settings.cc].name;
-  const previous = arcadeMode() ? readRecordStore(V3_TRIAL_RECORDS)[oldKey]?.machines?.[VEHICLES[settings.veh].id] : null;
+  const previous = !simulationMode() ? readRecordStore(V3_TRIAL_RECORDS)[oldKey]?.machines?.[VEHICLES[settings.veh].id] : null;
   const simKey = SIMULATION + ':' + TRACKS[settings.track].theme;
   const vehicle = VEHICLES[settings.veh].id;
   const legacy = simulationMode()
-    ? store[simKey + ':v41']?.machines?.[vehicle] || store[simKey]?.machines?.[vehicle]
+    ? recordStore[simKey + ':v41']?.machines?.[vehicle] || recordStore[simKey]?.machines?.[vehicle]
     : previous || readRecordStore(LEGACY_TRIAL_RECORDS)[oldKey];
   const splits = machine?.splits;
   return {
@@ -56,23 +52,23 @@ function readTrialRecords(store = readRecordStore(TRIAL_RECORDS)) {
   };
 }
 
-function recordDelta(value, reference) {
+export function recordDelta(value, reference) {
   if (reference === null) return '';
   const diff = Math.round((value - reference) * 1000) / 1000;
   return ' (' + (diff >= 0 ? '+' : '−') + Math.abs(diff).toFixed(3) + '초)';
 }
 
-function initTimeTrial(k) {
+export function initTimeTrial(k) {
   const { machine } = readTrialRecords();
   k.trialBaseline = machine;
   k.trialRunValid = true;
   k.trialLapValid = true;
   k.trialLapValidity = [];
   k.lastTrialSector = null;
-  k.trialReplay = ghostEnabled ? loadTrialGhost(k, machine) : null;
+  k.trialReplay = settings.ghost ? loadTrialGhost(k, machine) : null;
 }
 
-function invalidateTimeTrial(k) {
+export function invalidateTimeTrial(k) {
   if (settings.mode !== TRIAL || !k || k.finished) return;
   k.trialRunValid = false;
   if (k.lap > 0) {
@@ -81,22 +77,22 @@ function invalidateTimeTrial(k) {
   }
 }
 
-function beginTrialLap(k) {
+export function beginTrialLap(k) {
   k.trialLapValid = true;
   k.trialSplits = [];
   k.trialSamples = [];
-  k.nextGhostSample = 0;
+  k.ghostSampleIndex = 0;
   sampleTrialLap(k);
 }
 
-function recordTrialSector(k, sector) {
+export function recordTrialSector(k, sector) {
   if (!k.trialSplits) return;
-  const time = raceTime - k.lapStart;
+  const time = store.raceTime - k.lapStart;
   k.trialSplits[sector - 1] = time;
   k.lastTrialSector = { sector, time };
 }
 
-function trialSectorLabel(k) {
+export function trialSectorLabel(k) {
   if (k.lap > 0 && !k.trialLapValid) return '이번 랩 기록 제외';
   const split = k.lastTrialSector;
   if (!split) return k.trialReplay ? '👻 머신 최고 랩 고스트' : '';
@@ -104,7 +100,7 @@ function trialSectorLabel(k) {
   return '구간 ' + split.sector + '/4 누적 ' + fmt(split.time) + recordDelta(split.time, benchmark);
 }
 
-function finishTrialLap(k, lapTime) {
+export function finishTrialLap(k, lapTime) {
   recordTrialSector(k, 4);
   k.trialLapValidity.push(k.trialLapValid);
   if (k.trialLapValid && (k.bestLap === null || lapTime < k.bestLap)) k.bestLap = lapTime;
@@ -112,8 +108,8 @@ function finishTrialLap(k, lapTime) {
 }
 
 function saveTrialLap(k, lapTime) {
-  const store = readRecordStore(TRIAL_RECORDS);
-  const { overall, machine } = readTrialRecords(store);
+  const recordStore = readRecordStore(TRIAL_RECORDS);
+  const { overall, machine } = readTrialRecords(recordStore);
   const faster = (time, record) => record === null || time < record - 1e-6;
   const machineLap = k.trialLapValid && faster(lapTime, machine.lap);
   const overallLap = k.trialLapValid && faster(lapTime, overall.lap);
@@ -133,14 +129,14 @@ function saveTrialLap(k, lapTime) {
   if (machineTotal) machine.total = k.finishTime;
   if (overallTotal) { overall.total = k.finishTime; overall.totalMachine = id; }
   const key = trialKey();
-  store[key] = { overall, machines: { ...store[key]?.machines, [id]: machine } };
+  recordStore[key] = { overall, machines: { ...recordStore[key]?.machines, [id]: machine } };
   try {
-    persistTrialRecords(store);
+    persistTrialRecords(recordStore);
   } catch (error) {
     if (!machineLap || !machine.replay) { k.recordUnavailable = true; return; }
     machine.replay = null;
     try {
-      persistTrialRecords(store);
+      persistTrialRecords(recordStore);
       k.ghostUnavailable = true;
     } catch (retryError) { k.recordUnavailable = true; return; }
   }
@@ -150,16 +146,16 @@ function saveTrialLap(k, lapTime) {
   k.newOverallTotal ||= overallTotal;
 }
 
-function persistTrialRecords(store) {
-  localStorage.setItem(TRIAL_RECORDS, JSON.stringify(store));
+function persistTrialRecords(recordStore) {
+  localStorage.setItem(TRIAL_RECORDS, JSON.stringify(recordStore));
 }
 
-function sampleTrialLap(k) {
+export function sampleTrialLap(k) {
   if (!k.trialSamples || k.finished) return;
-  const elapsed = raceTime - k.lapStart;
-  if (elapsed + 1e-7 < k.nextGhostSample) return;
+  const elapsed = store.raceTime - k.lapStart;
+  if (elapsed + 1e-7 < k.ghostSampleIndex * GHOST_SAMPLE_INTERVAL) return;
   appendGhostPose(k);
-  k.nextGhostSample += GHOST_SAMPLE_INTERVAL;
+  k.ghostSampleIndex++;
 }
 
 function appendGhostPose(k) {
@@ -176,18 +172,20 @@ function appendGhostPose(k) {
   k.trialSamples.push(...frame);
 }
 
-function encodeGhost(values) {
+export function encodeGhost(values) {
   let bytes = '';
   for (const value of values) bytes += String.fromCharCode(value & 255, (value >> 8) & 255);
   return btoa(bytes);
 }
 
-function decodeGhost(encoded, lapTime) {
+export function decodeGhost(encoded, lapTime) {
   if (!encoded || encoded.length > Math.ceil(GHOST_MAX_SAMPLES * 8 / 3) * 4) return null;
   try {
     const bytes = atob(encoded);
+    if (bytes.length % 8 !== 0) return null;
+    const sampleCount = bytes.length / 8;
     const expected = Math.ceil((lapTime - 1e-6) / GHOST_SAMPLE_INTERVAL) + 1;
-    if (bytes.length !== expected * 8 || expected < 2) return null;
+    if (sampleCount < 2 || sampleCount > GHOST_MAX_SAMPLES || Math.abs(sampleCount - expected) > 2) return null;
     const data = new Int16Array(bytes.length / 2);
     for (let i = 0; i < data.length; i++) data[i] = bytes.charCodeAt(i * 2) | (bytes.charCodeAt(i * 2 + 1) << 8);
     return data;
@@ -211,14 +209,14 @@ function loadTrialGhost(k, machine) {
   });
   shadowBlob.visible = false;
   group.visible = false;
-  scene.add(group);
+  store.scene.add(group);
   return { group, samples, duration: machine.lap, materials };
 }
 
-function drawTrialGhost(k) {
+export function drawTrialGhost(k) {
   const ghost = k.trialReplay;
   if (!ghost) return;
-  const time = raceTime - k.lapStart;
+  const time = store.raceTime - k.lapStart;
   ghost.group.visible = k.lap > 0 && !k.finished && time >= 0 && time < ghost.duration;
   if (!ghost.group.visible) return;
   const { group, samples } = ghost;

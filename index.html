@@ -2,10 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1018">
-<title>슈퍼 카트 그랑프리 V4.3</title>
-<link rel="stylesheet" href="style.css?v=4.2">
+<title>슈퍼 카트 그랑프리 V5.0</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=5.0">
 </head>
 <body>
 <div id="menu">
@@ -13,8 +14,11 @@
     <header class="masthead">
       <div class="wordmark"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><h1>슈퍼 카트 <span>그랑프리</span></h1></div>
       <div class="options" aria-label="게임 설정">
-        <button id="optBgm" class="opt"></button><button id="optSnd" class="opt"></button>
-        <button id="optHq" class="opt"></button><button id="optGhost" class="opt hidden"></button>
+        <button id="optBgm" class="opt"></button>
+        <button id="optSnd" class="opt"></button>
+        <button id="optHq" class="opt"></button>
+        <button id="optTouch" class="opt"></button>
+        <button id="optGhost" class="opt hidden"></button>
       </div>
     </header>
     <main class="dashboard">
@@ -23,6 +27,11 @@
           <h2>주행 모드</h2>
           <div id="driveModes" class="drive-grid" role="group" aria-label="주행 모드"></div>
           <p id="modeDescription"></p>
+          <div class="assist-row" role="group" aria-label="주행 보조 설정">
+            <button id="optSteerAssist" class="opt" aria-pressed="true"></button>
+            <button id="optCornerAssist" class="opt hidden" aria-pressed="true"></button>
+            <button id="optAbs" class="opt hidden" aria-pressed="true"></button>
+          </div>
         </div>
         <div class="setup">
           <div id="modes" class="race-formats" role="group" aria-label="경기 형식"></div>
@@ -47,7 +56,7 @@
       </section>
       <section class="garage" id="garage" aria-label="선택한 차량의 3D 미리보기">
         <div class="garage-top">
-          <div class="garage-label"><span class="status-dot"></span>차량 미리보기</div>
+          <div class="garage-label"><span class="status-dot"></span>차량 미리보기 <span class="garage-hint">드래그하여 360° 회전</span></div>
           <div class="garage-arrows">
             <button type="button" id="carPrev" class="opt" aria-label="이전 차량">‹</button>
             <button type="button" id="carNext" class="opt" aria-label="다음 차량">›</button>
@@ -69,10 +78,15 @@
   <div id="topL"><div id="lap">LAP 1/3</div><div id="time">0:00.000</div><div id="lapClock"></div><div id="lapCompare"></div><div id="sectorCompare"></div></div>
   <div id="itemBox"><div id="itemIcon"></div></div>
   <div id="modeTag"></div>
+  <div id="shellWarn" class="hidden" role="alert">⚠ 등껍질 접근!</div>
   <canvas id="minimap" width="190" height="190" aria-label="코스 미니맵"></canvas>
   <div id="speedWrap">
     <div id="simTelemetry" class="hidden">
       <div class="rpm-shell" role="presentation"><div id="rpmFill"></div></div>
+      <div class="tyre-row" title="타이어 접지 사용률">
+        <span>GRIP</span>
+        <div class="tyre-shell"><div id="tyreFill"></div></div>
+      </div>
       <div class="telemetry-line"><span id="gear"></span><span id="rpm"></span><span id="absStatus">ABS</span><span id="cornerStatus" hidden title="코너 진입 속도 보조">코너 보조</span></div>
     </div>
     <span id="speed">0</span><small>km/h</small>
@@ -82,13 +96,41 @@
   <div id="banner" role="status"></div>
   <div id="wrong">역주행</div>
   <div class="perf"><div id="fps"></div><div id="frameLatency"></div></div>
-  <div id="hint">Esc 일시정지 · C 뒤돌아보기</div>
+  <div id="hint">Esc 일시정지 · V 시점 · R 복귀 · C 뒤돌아보기</div>
+</div>
+
+<div id="touchControls" class="hidden" aria-label="모바일 터치 조작">
+  <div class="touch-top">
+    <button type="button" id="tCam" class="tbtn mini">시점</button>
+    <button type="button" id="tReset" class="tbtn mini">복귀</button>
+    <button type="button" id="tBack" class="tbtn mini">뒤보기</button>
+    <button type="button" id="tAutoAccel" class="tbtn mini" aria-pressed="false">자동가속</button>
+    <button type="button" id="tPause" class="tbtn mini">일시정지</button>
+  </div>
+  <div class="touch-bottom">
+    <div id="tSteerZone" class="touch-steer">
+      <button type="button" id="tLeft" class="tbtn steer" aria-label="좌회전">◀</button>
+      <button type="button" id="tRight" class="tbtn steer" aria-label="우회전">▶</button>
+    </div>
+    <div class="touch-actions">
+      <button type="button" id="tItem" class="tbtn action item">아이템</button>
+      <button type="button" id="tDrift" class="tbtn action drift">드리프트</button>
+      <button type="button" id="tBrake" class="tbtn action brake">브레이크</button>
+      <button type="button" id="tAccel" class="tbtn action accel">가속</button>
+    </div>
+  </div>
 </div>
 
 <div id="pause" class="overlay hidden"><div class="panel">
   <h2>일시정지</h2><p id="pauseReason" role="status"></p>
   <button id="resumeBtn" class="btn">계속하기</button>
-  <button id="pauseQuality" class="opt" aria-pressed="false">주행 그래픽</button>
+  <div class="pause-opts">
+    <button id="pauseQuality" class="opt" aria-pressed="false">주행 그래픽</button>
+    <button id="pauseCam" class="opt">시점: 체이스</button>
+    <button id="pauseSteerAssist" class="opt" aria-pressed="true">주행 조향 보조: ON</button>
+    <button id="pauseCornerAssist" class="opt hidden" aria-pressed="true">코너 자동 감속: ON</button>
+    <button id="pauseAbs" class="opt hidden" aria-pressed="true">ABS 제동 보조: ON</button>
+  </div>
   <div class="row2"><button id="restartBtn" class="btn alt">다시 시작</button><button id="quitBtn" class="btn alt">메뉴로</button></div>
 </div></div>
 
@@ -96,17 +138,18 @@
   <h2 id="resTitle">레이스 결과</h2>
   <table id="resTable"></table><div id="resBest"></div>
   <div class="note" id="resNote"></div>
+  <button id="nextRoundBtn" class="btn hidden">다음 라운드 →</button>
   <div class="row2"><button id="retryBtn" class="btn">다시 하기</button><button id="menuBtn" class="btn alt">메뉴로</button></div>
 </div></div>
 
 <script defer src="three.min.js"></script>
-<script defer src="simulation-v4.js?v=4.2"></script>
-<script defer src="race-v3.js?v=4"></script>
-<script defer src="effects-v3.js?v=4"></script>
-<script defer src="trial-v3.js?v=4.2"></script>
-<script defer src="vehicle-gt.js?v=4.3"></script>
-<script defer src="vehicle-v4.js?v=4.3"></script>
-<script defer src="circuit-v41.js?v=4.1"></script>
-<script defer src="game.js?v=4.2"></script>
+<script defer src="vendor/CopyShader.js"></script>
+<script defer src="vendor/LuminosityHighPassShader.js"></script>
+<script defer src="vendor/EffectComposer.js"></script>
+<script defer src="vendor/RenderPass.js"></script>
+<script defer src="vendor/ShaderPass.js"></script>
+<script defer src="vendor/UnrealBloomPass.js"></script>
+<script defer src="vendor/RGBELoader.js"></script>
+<script type="module" src="src/main.js?v=5.0"></script>
 </body>
 </html>
